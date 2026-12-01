@@ -21,6 +21,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -182,5 +183,20 @@ func TestDestOptions(t *testing.T) {
 		if !strings.HasSuffix(k, "test") && strings.HasPrefix(k, "x-amz-meta-") {
 			t.Errorf("Test an amz/standard/storageClass Header was expected but got an x amz meta data")
 		}
+	}
+}
+
+func TestDestOptionsSourceMTime(t *testing.T) {
+	r := make(http.Header)
+	CopyDestOptions{Bucket: "bucket", Object: "object"}.Marshal(r)
+	if v := r.Get(minIOBucketSourceMTime); v != "" {
+		t.Errorf("expected no %s header without SourceMTime, got %q", minIOBucketSourceMTime, v)
+	}
+
+	mtime := time.Date(2026, 12, 1, 15, 24, 43, 386345287, time.UTC)
+	r = make(http.Header)
+	CopyDestOptions{Bucket: "bucket", Object: "object", SourceMTime: mtime}.Marshal(r)
+	if v, want := r.Get(minIOBucketSourceMTime), "2026-12-01T15:24:43.386345287Z"; v != want {
+		t.Errorf("expected %s header %q, got %q", minIOBucketSourceMTime, want, v)
 	}
 }

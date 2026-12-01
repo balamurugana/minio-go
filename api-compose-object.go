@@ -91,6 +91,11 @@ type CopyDestOptions struct {
 	// ("COPY", the default when unset) and ExcludeAnnotationsDirective
 	// ("EXCLUDE"). Sent as the x-amz-annotation-directive header.
 	AnnotationDirective string
+
+	// SourceMTime, if set, becomes the destination object's modification
+	// time instead of the time of the copy. Sent as the MinIO-specific
+	// X-Minio-Source-Mtime header; other S3 servers ignore it.
+	SourceMTime time.Time
 }
 
 // Annotation directives for CopyDestOptions.AnnotationDirective.
@@ -165,6 +170,10 @@ func (opts CopyDestOptions) Marshal(header http.Header) {
 
 	if opts.AnnotationDirective != "" {
 		header.Set("x-amz-annotation-directive", opts.AnnotationDirective)
+	}
+
+	if !opts.SourceMTime.IsZero() {
+		header.Set(minIOBucketSourceMTime, opts.SourceMTime.Format(time.RFC3339Nano))
 	}
 
 	if opts.ReplaceMetadata {
@@ -553,6 +562,7 @@ func (c *Client) ComposeObject(ctx context.Context, dst CopyDestOptions, srcs ..
 		Mode:                 dst.Mode,
 		RetainUntilDate:      dst.RetainUntilDate,
 		LegalHold:            dst.LegalHold,
+		Internal:             AdvancedPutOptions{SourceMTime: dst.SourceMTime},
 	})
 	if err != nil {
 		return UploadInfo{}, err
@@ -595,7 +605,10 @@ func (c *Client) ComposeObject(ctx context.Context, dst CopyDestOptions, srcs ..
 
 	// 4. Make final complete-multipart request.
 	uploadInfo, err := c.completeMultipartUpload(ctx, dst.Bucket, dst.Object, uploadID,
-		completeMultipartUpload{Parts: objParts}, PutObjectOptions{ServerSideEncryption: dst.Encryption})
+		completeMultipartUpload{Parts: objParts}, PutObjectOptions{
+			ServerSideEncryption: dst.Encryption,
+			Internal:             AdvancedPutOptions{SourceMTime: dst.SourceMTime},
+		})
 	if err != nil {
 		return UploadInfo{}, err
 	}
